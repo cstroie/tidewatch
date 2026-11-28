@@ -110,7 +110,7 @@ function db_is_sqlite(): bool
 
 function db_migrate(PDO $pdo): void
 {
-    $version = 7;
+    $version = 8;
     $cur = 0;
     try {
         $cur = (int)$pdo->query("SELECT v FROM meta WHERE k='schema'")->fetchColumn();
@@ -153,6 +153,9 @@ function db_migrate(PDO $pdo): void
         }
         if ($cur < 7) { // dashboard list order
             $pdo->exec('ALTER TABLE dashboards ADD COLUMN sort ' . (db_is_sqlite() ? 'INTEGER' : 'INT') . ' NOT NULL DEFAULT 0');
+        }
+        if ($cur < 8) { // counter rate period in seconds (1, 60, 3600)
+            $pdo->exec('ALTER TABLE metrics ADD COLUMN per ' . (db_is_sqlite() ? 'INTEGER' : 'INT') . ' NOT NULL DEFAULT 1');
         }
     }
     db_upsert('meta', ['k' => 'schema', 'v' => (string)$version], ['k'], $pdo);

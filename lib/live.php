@@ -82,7 +82,7 @@ function live_sample(SnmpDriver $snmp, array $metrics, array &$state): ?array
                 if ($d[0] > 1.25e11 * $dt) {
                     continue; // counter reset
                 }
-                $out[$id] = round($d[0] / $dt * (float)$m['scale'], 3);
+                $out[$id] = round($d[0] / $dt * (float)$m['scale'] * max(1, (int)($m['per'] ?? 1)), 3);
             } else {
                 $tot = array_sum($d);
                 $out[$id] = $tot > 0 ? round(100 * (1 - $d[0] / $tot), 2) : null;

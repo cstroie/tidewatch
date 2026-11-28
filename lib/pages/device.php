@@ -16,6 +16,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     $act = (string)($_POST['act'] ?? '');
     if ($act === 'metrics') {
         $st = db()->prepare('UPDATE metrics SET label = ?, warn = ?, crit = ?, enabled = ?, ov_gauge = ?, ov_graph = ?, g_min = ?, g_max = ? WHERE id = ? AND device_id = ?');
+        $cur = [];
+        foreach (db_all('SELECT * FROM metrics WHERE device_id = ?', [$id]) as $cm) {
+            $cur[(int)$cm['id']] = $cm;
+        }
+        $reset = 0;
         $rows = (array)($_POST['m'] ?? []);
         ksort($rows);
         $graphId = (int)($_POST['graph'] ?? 0);
@@ -31,8 +36,29 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             $ng += $gauge ? 1 : 0;
             $st->execute([mb_substr(trim((string)($f['label'] ?? '')), 0, 120) ?: 'metric', $num($f['warn'] ?? ''), $num($f['crit'] ?? ''), empty($f['enabled']) ? 0 : 1,
                 $gauge ? 1 : 0, (int)$mid === $graphId ? 1 : 0, $num($f['gmin'] ?? ''), $num($f['gmax'] ?? ''), (int)$mid, $id]);
+            // type, unit, scale and rate period (gauge/counter only; special types stay as discovered)
+            $old = $cur[(int)$mid] ?? null;
+            if ($old && in_array($old['type'], ['gauge', 'counter'], true) && isset($f['type'])) {
+                $nt = in_array($f['type'], ['gauge', 'counter'], true) ? $f['type'] : $old['type'];
+                $sc = is_numeric($f['scale'] ?? '') && (float)$f['scale'] != 0.0 ? (float)$f['scale'] : (float)$old['scale'];
+                $pr = in_array((int)($f['per'] ?? 1), [1, 60, 3600], true) ? (int)$f['per'] : 1;
+                db_exec('UPDATE metrics SET type = ?, unit = ?, scale = ?, per = ? WHERE id = ? AND device_id = ?',
+                    [$nt, trim((string)($f['unit'] ?? '')) ?: null, $sc, $nt === 'counter' ? $pr : 1, (int)$mid, $id]);
+                if ($nt !== $old['type']) { // history of the old type is meaningless: start clean
+                    foreach (['samples_raw', 'samples_5m', 'samples_1h', 'last_counter'] as $t) {
+                        db_exec("DELETE FROM $t WHERE metric_id = ?", [(int)$mid]);
+                    }
+                    $reset++;
+                }
+            }
         }
-        $dropped ? flash('Metrics saved. Only 3 gauges fit on the overview card; the extra ones were not selected.', 'warn') : flash('Metrics saved.');
+        if ($reset) {
+            flash("Metrics saved. History cleared for $reset metric(s) whose type changed.", 'info');
+        } elseif ($dropped) {
+            flash('Metrics saved. Only 3 gauges fit on the overview card; the extra ones were not selected.', 'warn');
+        } else {
+            flash('Metrics saved.');
+        }
         redirect("$self&tab=metrics");
     }
     if ($act === 'custom' && !$prom) {
@@ -48,8 +74,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             redirect("$self&tab=metrics");
         }
         try {
-            db_exec('INSERT INTO metrics (device_id, kind, oid, label, unit, type, scale) VALUES (?,?,?,?,?,?,?)',
-                [$id, 'custom', $oid, trim((string)$_POST['label']) ?: $oid, trim((string)($_POST['unit'] ?? '')) ?: null, $type, is_numeric($_POST['scale'] ?? '') ? (float)$_POST['scale'] : 1]);
+            db_exec('INSERT INTO metrics (device_id, kind, oid, label, unit, type, scale, per) VALUES (?,?,?,?,?,?,?,?)',
+                [$id, 'custom', $oid, trim((string)$_POST['label']) ?: $oid, trim((string)($_POST['unit'] ?? '')) ?: null, $type, is_numeric($_POST['scale'] ?? '') ? (float)$_POST['scale'] : 1,
+                    $type === 'counter' && in_array((int)($_POST['per'] ?? 1), [1, 60, 3600], true) ? (int)$_POST['per'] : 1]);
             flash('Custom metric added (current value: ' . $try[$oid] . ').');
         } catch (PDOException $e) {
             flash('That OID is already monitored on this device.', 'err');
@@ -199,17 +226,25 @@ page_start($dev['name'], 'devices');
   <?php if (!$sens && !$sup && !$pages): ?><p class="empty">No sensors or supplies discovered on this device.</p><?php endif ?>
 
 <?php elseif ($tab === 'metrics'): ?>
-  <form method="post" class="card flush mb">
+  <form method="post" class="card flush mb" data-type-confirm>
     <?= csrf_field() ?><input type="hidden" name="act" value="metrics">
-    <header class="card-head"><hgroup><h2>All metrics</h2><p>Up to 3 gauges and one graph show on the overview card. If warn is above crit, lower values are worse (toner).</p></hgroup></header>
+    <header class="card-head"><hgroup><h2>All metrics</h2><p>Up to 3 gauges and one graph show on the overview card. If warn is above crit, lower values are worse (toner). Changing a metric's type clears its history; a counter is stored as a rate per second, minute or hour.</p></hgroup></header>
     <div class="table-wrap"><table class="tbl">
-      <thead><tr><th>On</th><th>Kind</th><th>Label</th><th class="num">Last</th><th title="Gauge on the overview card (max 3)">Gauge</th><th>Min</th><th>Max</th><th title="Graph on the overview card (one)">Graph</th><th>Warn</th><th>Crit</th><th>OID</th><th></th></tr></thead>
+      <thead><tr><th>On</th><th>Kind</th><th>Label</th><th>Type</th><th>Unit</th><th>Scale</th><th title="Counters only: rate shown per second, minute or hour">Per</th><th class="num">Last</th><th title="Gauge on the overview card (max 3)">Gauge</th><th>Min</th><th>Max</th><th title="Graph on the overview card (one)">Graph</th><th>Warn</th><th>Crit</th><th>OID</th><th></th></tr></thead>
       <tbody>
       <?php foreach ($metrics as $m): $f = "m[{$m['id']}]"; $al = fn($w) => 'aria-label="' . e($w . ': ' . $m['label']) . '"'; ?>
         <tr>
           <td><input type="checkbox" class="check" name="<?= $f ?>[enabled]" value="1" <?= $m['enabled'] ? 'checked' : '' ?> <?= $al('On') ?>></td>
           <td><span class="pill"><?= e($m['kind']) ?></span></td>
           <td><input type="text" class="w-label" name="<?= $f ?>[label]" value="<?= e($m['label']) ?>" <?= $al('Label') ?>></td>
+          <?php if (in_array($m['type'], ['gauge', 'counter'], true)): ?>
+          <td><select name="<?= $f ?>[type]" <?= $al('Type') ?>><option value="gauge" <?= $m['type'] === 'gauge' ? 'selected' : '' ?>>Gauge</option><option value="counter" <?= $m['type'] === 'counter' ? 'selected' : '' ?>>Counter</option></select></td>
+          <td><input type="text" class="w-unit" name="<?= $f ?>[unit]" value="<?= e($m['unit']) ?>" <?= $al('Unit') ?>></td>
+          <td><input type="number" step="any" name="<?= $f ?>[scale]" value="<?= e($m['scale']) ?>" <?= $al('Scale') ?>></td>
+          <td><select name="<?= $f ?>[per]" <?= $al('Rate per') ?>><?php foreach ([1 => 'second', 60 => 'minute', 3600 => 'hour'] as $pv => $pl): ?><option value="<?= $pv ?>" <?= (int)$m['per'] === $pv ? 'selected' : '' ?>><?= $pl ?></option><?php endforeach ?></select></td>
+          <?php else: ?>
+          <td class="muted small"><?= e($m['type']) ?></td><td class="muted small"><?= e($m['unit']) ?></td><td class="muted small"><?= e($m['scale']) ?></td><td></td>
+          <?php endif ?>
           <td class="num"><?= isset($last[$m['id']]) ? e(fmt_unit($last[$m['id']], $m['unit'])) : '—' ?></td>
           <td><input type="checkbox" class="check" name="<?= $f ?>[gauge]" value="1" <?= $m['ov_gauge'] ? 'checked' : '' ?> <?= $al('Gauge') ?>></td>
           <td><input type="number" step="any" name="<?= $f ?>[gmin]" value="<?= e($m['g_min']) ?>" placeholder="auto" <?= $al('Gauge minimum') ?>></td>
@@ -238,7 +273,10 @@ page_start($dev['name'], 'devices');
           <input type="text" name="label" placeholder="Free memory"><small>Left empty, the OID is the label.</small></label></div>
         <div class="field"><label>Type
           <select name="type"><option value="gauge">Gauge</option><option value="counter">Counter</option></select>
-          <small>A gauge is stored as read; a counter as a rate per second.</small></label></div>
+          <small>A gauge is stored as read; a counter as a rate.</small></label></div>
+        <div class="field"><label>Rate per
+          <select name="per"><option value="1">Second</option><option value="60">Minute</option><option value="3600">Hour</option></select>
+          <small>Counters only: the period the rate is shown over.</small></label></div>
         <div class="field"><label>Unit
           <input type="text" name="unit" placeholder="kB">
           <small>Optional. Shown after the value; kB, MB and B get SI scaling.</small></label></div>

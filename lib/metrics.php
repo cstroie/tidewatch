@@ -176,7 +176,7 @@ function metric_value(array $m, array $vals, int $now, bool $rebooted): ?float
                     return null; // implausible (> 1 Tbps): counter reset
                 }
             }
-            return round($delta / $dt * $scale, 3);
+            return round($delta / $dt * $scale * max(1, (int)($m['per'] ?? 1)), 3);
 
         default: // gauge
             $raw = $vals[$m['oid']] ?? null;

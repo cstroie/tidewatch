@@ -70,3 +70,13 @@ window.TW = {
     }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
   }
 };
+
+// Metrics tab: changing a metric's type clears its history, so ask first
+document.querySelectorAll('form[data-type-confirm]').forEach(function (f) {
+  f.addEventListener('submit', function (e) {
+    var changed = Array.prototype.some.call(f.querySelectorAll('select[name$="[type]"]'), function (s) {
+      return !s.options[s.selectedIndex].defaultSelected;
+    });
+    if (changed && !confirm('Changing a metric type deletes that metric\'s history. Continue?')) e.preventDefault();
+  });
+});

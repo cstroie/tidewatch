@@ -290,6 +290,7 @@ label > small { display: block; margin-top: 4px; font-size: .78rem; font-weight:
 .inline-form .check { margin: 0; }
 .input-sm { padding: 5px 10px !important; font-size: .85rem !important; }
 .tbl input.w-label { width: 220px; }
+.tbl input.w-unit { width: 90px; }
 .cron { background: var(--bg-2); padding: 12px; border-radius: var(--radius-sm); overflow: auto; }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 0 16px; }
 .check { display: flex; align-items: center; gap: 8px; font-weight: 500; color: var(--text); }

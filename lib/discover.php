@@ -38,8 +38,12 @@ function discover_device(int $id): int
         [$sys[OID_SYSDESCR] ?? null, $sys[OID_SYSNAME] ?? null, $sys[OID_SYSCONTACT] ?? null, $sys[OID_SYSLOCATION] ?? null, (int)($sys[OID_UPTIME] ?? 0), $id]);
 
     $m = [];
-    $add = function (string $kind, string $oid, string $label, ?string $unit, string $type = 'gauge', float $scale = 1, ?float $warn = null, ?float $crit = null) use (&$m) {
-        $m[] = compact('kind', 'oid', 'label', 'unit', 'type', 'scale', 'warn', 'crit');
+    $add = function (string $kind, string $oid, string $label, ?string $unit, ?string $type = null, float $scale = 1, ?float $warn = null, ?float $crit = null, int $per = 1) use (&$m, $s) {
+        if ($type === null) { // no rule decided: Counter32/Counter64 are counters, anything else a gauge
+            $t = $s->type($oid);
+            $type = $t !== null && preg_match('/^Counter(32|64)$/i', $t) ? 'counter' : 'gauge';
+        }
+        $m[] = compact('kind', 'oid', 'label', 'unit', 'type', 'scale', 'warn', 'crit', 'per');
     };
 
     // Interfaces (IF-MIB)
@@ -156,12 +160,12 @@ function discover_device(int $id): int
             }
         }
         foreach (snmp_column($s, '1.3.6.1.2.1.43.10.2.1.4') as $i => $v) {
-            $add('pages', "1.3.6.1.2.1.43.10.2.1.4.$i", 'Pages printed', 'pages');
+            $add('pages', "1.3.6.1.2.1.43.10.2.1.4.$i", 'Pages printed', 'pages/min', 'counter', 1, null, null, 60);
         }
     }
 
     $added = 0;
-    $ins = db()->prepare('INSERT INTO metrics (device_id, kind, oid, label, unit, type, scale, warn, crit) VALUES (?,?,?,?,?,?,?,?,?)');
+    $ins = db()->prepare('INSERT INTO metrics (device_id, kind, oid, label, unit, type, scale, warn, crit, per) VALUES (?,?,?,?,?,?,?,?,?,?)');
     foreach ($m as $r) {
         if (db_val('SELECT 1 FROM metrics WHERE device_id=? AND oid=?', [$id, $r['oid']])) {
             continue;
@@ -174,7 +178,7 @@ function discover_device(int $id): int
                 continue;
             }
         }
-        $ins->execute([$id, $r['kind'], $r['oid'], $r['label'], $r['unit'], $r['type'], $r['scale'], $r['warn'], $r['crit']]);
+        $ins->execute([$id, $r['kind'], $r['oid'], $r['label'], $r['unit'], $r['type'], $r['scale'], $r['warn'], $r['crit'], $r['per']]);
         $added++;
     }
     log_event('info', "Discovery: $added new metrics", $id);

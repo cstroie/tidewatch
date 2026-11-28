@@ -11,6 +11,8 @@ interface SnmpDriver
     public function get(array $oids): array;
     /** @return array<string,string> oid => value */
     public function walk(string $oid): array;
+    /** ASN.1 type of one OID (Counter32, Counter64, Gauge32, INTEGER, ...), null if unknown. */
+    public function type(string $oid): ?string;
 }
 
 function snmp_open(array $dev): SnmpDriver
@@ -76,6 +78,16 @@ final class SnmpExt implements SnmpDriver
             }
         }
         return $out;
+    }
+
+    public function type(string $oid): ?string
+    {
+        $this->s->valueretrieval = SNMP_VALUE_LIBRARY;
+        $this->s->quick_print = false;
+        $r = @$this->s->get($oid);
+        $this->s->valueretrieval = SNMP_VALUE_PLAIN;
+        $this->s->quick_print = true;
+        return is_string($r) && preg_match('/^([A-Za-z0-9 -]+?):/', $r, $m) ? $m[1] : null;
     }
 
     public function walk(string $oid): array
@@ -152,6 +164,19 @@ final class SnmpCli implements SnmpDriver
             $out += $this->run('snmpget', $chunk);
         }
         return $out;
+    }
+
+    public function type(string $oid): ?string
+    {
+        $args = array_values(array_diff($this->args, ['-Oq']));
+        $cmd = 'snmpget ' . implode(' ', array_map('escapeshellarg', array_merge($args, [$oid]))) . ' 2>&1';
+        exec($cmd, $lines);
+        foreach ($lines as $l) {
+            if (preg_match('/=\s*([A-Za-z0-9 -]+?):/', $l, $m)) {
+                return $m[1];
+            }
+        }
+        return null;
     }
 
     public function walk(string $oid): array
