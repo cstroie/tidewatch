@@ -32,9 +32,12 @@ page_start('Setup', '', true);
   <?= notice('Until a password is set, anyone who opens this page can set it. Finish this step now.', 'warn') ?>
   <form method="post" action="setup.php?step=password" class="card">
     <?= csrf_field() ?>
-    <header class="card-head"><hgroup><h2>Admin password</h2><p>There is one administrator; the status page stays public.</p></hgroup></header>
+    <header class="card-head"><hgroup><h2>Administrator</h2><p>There is one administrator; the status page stays public.</p></hgroup></header>
+    <div class="field"><label>Username
+      <input type="text" name="username" value="admin" required maxlength="64" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus>
+      <small>Used to sign in, so the browser can remember it. No spaces.</small></label></div>
     <div class="field"><label>Password
-      <input type="password" name="password" required minlength="8" autocomplete="new-password" autofocus>
+      <input type="password" name="password" required minlength="8" autocomplete="new-password">
       <small>At least 8 characters. Change it later with php bin/passwd.php.</small></label></div>
     <div class="field"><label>Repeat
       <input type="password" name="repeat" required minlength="8" autocomplete="new-password">

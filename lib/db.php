@@ -52,7 +52,7 @@ function db(): PDO
 }
 
 /** Keys the setup wizard may store in the database; a non-empty meta value beats config.php. */
-const DB_SETTINGS = ['admin_hash', 'app_name', 'timezone', 'mail_to', 'mail_from'];
+const DB_SETTINGS = ['admin_user', 'admin_hash', 'app_name', 'timezone', 'mail_to', 'mail_from'];
 
 function setting(string $key, $default = null)
 {

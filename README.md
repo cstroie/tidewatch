@@ -29,9 +29,9 @@ cp config.php.dist config.php     # optional: defaults are used without it
 ```
 
 Then set up the permissions, web server and cron below, and open `http://<host>/tidewatch/`: a setup wizard
-checks the server, sets the admin password, the name, timezone and alert e-mail, adds a first device and
+checks the server, sets the admin user name and password, the name, timezone and alert e-mail, adds a first device and
 shows the cron lines. **Finish it right away**: until the password is set, anyone who reaches the page can
-set it. `php bin/passwd.php` sets the password from the shell instead and skips the wizard.
+set it. `php bin/passwd.php` sets the user name and password from the shell instead and skips the wizard.
 
 Settings made in the wizard are kept in the database and take precedence over `config.php`; edit
 `config.php` for the database, SNMP timeouts, retention and the rest.
@@ -81,7 +81,7 @@ php bin/discover.php --add-prom esp 10.0.0.5 80 /metrics 300  # add a Prometheus
 php bin/discover.php 3                                      # rediscover device 3
 php bin/discover.php --list
 php bin/poll.php -f -v                                      # poll everything now, verbose
-php bin/passwd.php                                          # change the admin password
+php bin/passwd.php                                          # change the admin user name and password (default user name: admin)
 ```
 
 ## Prometheus sources

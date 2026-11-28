@@ -38,6 +38,11 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $dbError === '') {
     csrf_check();
     if ($step === 'password' && setup_needed()) {
         $a = (string)($_POST['password'] ?? '');
+        $u = trim((string)($_POST['username'] ?? ''));
+        if (!admin_user_valid($u)) {
+            flash('The username needs 1 to 64 characters, with no spaces.', 'err');
+            redirect('setup.php?step=password');
+        }
         if (strlen($a) < 8) {
             flash('The password needs at least 8 characters.', 'err');
             redirect('setup.php?step=password');
@@ -46,11 +51,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && $dbError === '') {
             flash('The two passwords differ.', 'err');
             redirect('setup.php?step=password');
         }
+        setting_set('admin_user', $u);
         setting_set('admin_hash', password_hash($a, PASSWORD_DEFAULT));
         setup_step_set('basics');
         auth_sign_in();
         log_event('info', 'Admin password set in the setup wizard');
-        flash('Password set; you are signed in.');
+        flash('Sign-in details set; you are signed in.');
         redirect('setup.php?step=basics');
     }
     if ($step === 'basics') {

@@ -40,8 +40,20 @@ function require_admin(): void
     }
 }
 
+/** The administrator's user name; installs from before user names keep working as 'admin'. */
+function admin_user(): string
+{
+    return (string)setting('admin_user', 'admin');
+}
+
+/** Valid user name: 1-64 characters, no spaces or control characters. */
+function admin_user_valid(string $u): bool
+{
+    return preg_match('/^[^\s\x00-\x1f]{1,64}$/u', $u) === 1;
+}
+
 /** Throttle by client IP: after 5 failures, lock for 5 minutes. */
-function login_attempt(string $password): bool
+function login_attempt(string $user, string $password): bool
 {
     session_boot();
     $key = 'fail_' . substr(hash('sha256', $_SERVER['REMOTE_ADDR'] ?? '-'), 0, 16);
@@ -50,14 +62,16 @@ function login_attempt(string $password): bool
         return false;
     }
     $hash = (string)setting('admin_hash', '');
-    if ($hash !== '' && password_verify($password, $hash)) {
+    $userOk = hash_equals(strtolower(admin_user()), strtolower(trim($user)));
+    $passOk = $hash !== '' && password_verify($password, $hash); // always checked, so timing does not reveal the user name
+    if ($userOk && $passOk) {
         db_exec('DELETE FROM meta WHERE k=?', [$key]);
         auth_sign_in();
         return true;
     }
     usleep(500000);
     db_upsert('meta', ['k' => $key, 'v' => ($n >= 5 ? 1 : $n + 1) . '|' . time()], ['k']);
-    log_event('warn', 'Failed admin login from ' . ($_SERVER['REMOTE_ADDR'] ?? '?'));
+    log_event('warn', 'Failed admin login for "' . mb_substr(preg_replace('/[^\w.@-]/u', '?', $user), 0, 64) . '" from ' . ($_SERVER['REMOTE_ADDR'] ?? '?'));
     return false;
 }
 

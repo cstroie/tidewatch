@@ -9,7 +9,7 @@ return [
     'db_user' => null,
     'db_pass' => null,
 
-    // Admin password hash; set with: php bin/passwd.php
+    // Admin user name (default admin) and password hash; set both with: php bin/passwd.php
     'admin_hash' => '',
 
     // SNMP driver: 'auto' | 'ext' | 'cli'

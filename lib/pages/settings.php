@@ -2,19 +2,25 @@
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['act'] ?? '') === 'password') {
     $cur = (string)($_POST['current'] ?? '');
     $new = (string)($_POST['password'] ?? '');
+    $user = trim((string)($_POST['username'] ?? ''));
     if (!password_verify($cur, (string)setting('admin_hash', ''))) {
         usleep(500000);
         log_event('warn', 'Password change refused: wrong current password');
         flash('The current password is wrong.', 'err');
-    } elseif (strlen($new) < 8) {
+    } elseif (!admin_user_valid($user)) {
+        flash('The username needs 1 to 64 characters, with no spaces.', 'err');
+    } elseif ($new !== '' && strlen($new) < 8) {
         flash('The new password needs at least 8 characters.', 'err');
     } elseif ($new !== (string)($_POST['repeat'] ?? '')) {
         flash('The two new passwords differ.', 'err');
     } else {
-        setting_set('admin_hash', password_hash($new, PASSWORD_DEFAULT));
+        setting_set('admin_user', $user);
+        if ($new !== '') {
+            setting_set('admin_hash', password_hash($new, PASSWORD_DEFAULT));
+        }
         auth_sign_in(); // new session id after a credential change
-        log_event('info', 'Admin password changed');
-        flash('Password changed.');
+        log_event('info', $new !== '' ? 'Admin password changed' : 'Admin username changed');
+        flash($new !== '' ? 'Sign-in details saved.' : 'Username saved.');
     }
     redirect('app.php?p=settings');
 }
@@ -54,19 +60,22 @@ page_start('Settings', 'settings');
 </div>
 <form method="post" class="card mt narrow">
   <?= csrf_field() ?><input type="hidden" name="act" value="password">
-  <header class="card-head"><hgroup><h2>Admin password</h2><p>Forgotten it? Set a new one on the server with <code>php bin/passwd.php</code>.</p></hgroup></header>
+  <header class="card-head"><hgroup><h2>Admin sign-in</h2><p>Forgotten it? Set a new one on the server with <code>php bin/passwd.php</code>.</p></hgroup></header>
+  <div class="field"><label>Username
+    <input type="text" name="username" value="<?= e(admin_user()) ?>" required maxlength="64" autocomplete="username" autocapitalize="none" spellcheck="false">
+    <small>Used to sign in. No spaces.</small></label></div>
   <div class="field"><label>Current password
     <input type="password" name="current" required autocomplete="current-password">
     <small>The one you signed in with.</small></label></div>
   <div class="form-grid">
     <div class="field"><label>New password
-      <input type="password" name="password" required minlength="8" autocomplete="new-password">
-      <small>At least 8 characters.</small></label></div>
+      <input type="password" name="password" minlength="8" autocomplete="new-password">
+      <small>At least 8 characters. Leave empty to keep the current one.</small></label></div>
     <div class="field"><label>Repeat
-      <input type="password" name="repeat" required minlength="8" autocomplete="new-password">
+      <input type="password" name="repeat" minlength="8" autocomplete="new-password">
       <small>The new password again.</small></label></div>
   </div>
-  <footer><button class="btn">Change password</button></footer>
+  <footer><button class="btn">Save</button></footer>
 </form>
 <div class="card mt">
   <p class="small muted">PHP <?= PHP_VERSION ?> · Tidewatch · uPlot 1.6.30</p>

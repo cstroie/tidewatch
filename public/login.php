@@ -22,11 +22,11 @@ if (!preg_match('#^(/[^/\\\\]|app\.php)#', $next) || str_contains($next, '//')) 
 $error = '';
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     csrf_check();
-    if (login_attempt((string)($_POST['password'] ?? ''))) {
+    if (login_attempt((string)($_POST['username'] ?? ''), (string)($_POST['password'] ?? ''))) {
         header('Location: ' . $next);
         exit;
     }
-    $error = 'Wrong password, or too many attempts. Try again shortly.';
+    $error = 'Wrong username or password, or too many attempts. Try again shortly.';
 }
 if (is_admin()) {
     header('Location: app.php');
@@ -35,13 +35,16 @@ if (is_admin()) {
 page_start('Sign in', '', true);
 ?>
 <div class="login-wrap">
-  <form class="card login" method="post" autocomplete="off">
+  <form class="card login" method="post">
     <div class="brand-big"><?= logo_svg() ?><h1><?= e(setting('app_name', 'Tidewatch')) ?></h1><span class="muted small">Administrator sign in</span></div>
     <?php if ($error): ?><?= notice($error, 'error') ?><?php endif ?>
     <?= csrf_field() ?>
     <input type="hidden" name="next" value="<?= e($next) ?>">
+    <div class="field"><label>Username
+      <input type="text" name="username" value="<?= e((string)($_POST['username'] ?? '')) ?>" autofocus required autocomplete="username" autocapitalize="none" spellcheck="false">
+      <small>The default is admin.</small></label></div>
     <div class="field"><label>Password
-      <input type="password" name="password" autofocus required autocomplete="current-password">
+      <input type="password" name="password" required autocomplete="current-password">
       <small>Set on the server with php bin/passwd.php.</small></label></div>
     <button class="btn">Sign in</button>
     <p class="small muted back"><a href="index.php">← Public status</a></p>
