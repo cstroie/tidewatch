@@ -8,7 +8,7 @@ Charts by [uPlot](https://github.com/leeoniya/uPlot) (vendored, 50 KB), gauges i
 - **Collector**: polls every minute in parallel (pcntl fork pool). SNMP v1/v2c/v3 through the
   `php-snmp` extension, or the net-snmp CLI tools as a fallback (auto-detected).
 - **Auto-discovery**: interfaces (64-bit counters), CPU, load, memory, filesystems,
-  LM-SENSORS and ENTITY-SENSOR sensors, printer toner/supplies and page counters, plus custom OIDs.
+  LM-SENSORS and ENTITY-SENSOR sensors, SMART disk health, printer toner/supplies and page counters, plus custom OIDs.
 - **Storage**: raw 1-min samples for 2 days, 5-min rollups for 30 days, hourly for a year.
 - **UI**: overview cards with gauges and sparklines (per device, pick up to 3 gauge readings, with optional min/max, and 1 graph reading on the Metrics tab); per-device system/interface/sensor views;
   a drag-and-drop dashboard editor (graph, gauge, stat and status panels); alerts and an event log.
@@ -83,6 +83,15 @@ php bin/discover.php --list
 php bin/poll.php -f -v                                      # poll everything now, verbose
 php bin/passwd.php                                          # change the admin user name and password (default user name: admin)
 ```
+
+## SMART disk metrics
+
+Discovery reads a per-disk SMART table at `1.3.6.1.4.1.8072.9999.9999.1` (`SMART_TABLE` in
+`lib/discover.php`), as served by a `pass_persist` handler on the host. It adds temperature,
+reallocated/pending/uncorrectable sectors, CRC errors, SSD life left, power-on hours and the SMART alert
+level, but only the values each disk reports. A disk that is **asleep (standby) during discovery** shows
+only its name and health, so its value metrics are not created then; rediscover the device while the
+disk is awake to add them (existing metrics are kept).
 
 ## Prometheus sources
 
