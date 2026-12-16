@@ -130,10 +130,11 @@ function discover_device(int $id): int
         if ($v <= 0 || $v > 150000) {
             continue;
         }
-        $add('sensor', "1.3.6.1.4.1.2021.13.16.2.1.3.$i", $name, '°C', 'gauge', 0.001, 75, 90);
+        $add('sensor', "1.3.6.1.4.1.2021.13.16.2.1.3.$i", lm_label($name, $tn), '°C', 'gauge', 0.001, 75, 90);
     }
-    foreach (snmp_column($s, '1.3.6.1.4.1.2021.13.16.3.1.2') as $i => $name) {
-        $add('sensor', "1.3.6.1.4.1.2021.13.16.3.1.3.$i", $name, 'rpm');
+    $fn = snmp_column($s, '1.3.6.1.4.1.2021.13.16.3.1.2');
+    foreach ($fn as $i => $name) {
+        $add('sensor', "1.3.6.1.4.1.2021.13.16.3.1.3.$i", lm_label($name, $fn), 'rpm');
     }
 
     // SMART disk table (SMART_TABLE): one cell per value the disk reports. A disk in standby at
@@ -209,6 +210,26 @@ function discover_device(int $id): int
     }
     log_event('info', "Discovery: $added new metrics", $id);
     return $added;
+}
+
+/**
+ * Readable LM-SENSORS label. net-snmp names a feature "chip-bus-addr:feature" when an earlier chip
+ * already used that feature name, and leaves the first one bare. "acpitz-acpi-0:temp1" becomes
+ * "acpitz temp1"; a bare name that clashes with a prefixed one is marked "(other chip)", since its
+ * chip is not exposed over SNMP.
+ */
+function lm_label(string $name, array $all): string
+{
+    if (preg_match('/^([^:]+):(.+)$/', $name, $p)) {
+        $chip = preg_replace('/-(acpi|virtual|isa|pci|i2c|platform|spi|hid|mdio|scsi|sdio|of|ofw|host1x)-[0-9a-f]+$/i', '', $p[1]);
+        return "$chip {$p[2]}";
+    }
+    foreach ($all as $other) {
+        if (str_ends_with((string)$other, ":$name")) {
+            return "$name (other chip)";
+        }
+    }
+    return $name;
 }
 
 /** Create one metric per numeric series exposed by a Prometheus device. Existing series are kept. */
