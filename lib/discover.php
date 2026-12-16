@@ -14,6 +14,8 @@ const UCD_MEM_FREE  = '1.3.6.1.4.1.2021.4.6.0';
 // ssCpuRawIdle first, then user, nice, system, wait, interrupt, softIRQ
 const UCD_CPU_RAW   = ['1.3.6.1.4.1.2021.11.53.0', '1.3.6.1.4.1.2021.11.50.0', '1.3.6.1.4.1.2021.11.51.0', '1.3.6.1.4.1.2021.11.52.0',
                        '1.3.6.1.4.1.2021.11.54.0', '1.3.6.1.4.1.2021.11.56.0', '1.3.6.1.4.1.2021.11.61.0'];
+// SMART per-disk table served by a pass_persist handler under netSnmpPlaypen (experimental arc)
+const SMART_TABLE   = '1.3.6.1.4.1.8072.9999.9999.1';
 const UCD_MEM_OIDS  = [UCD_MEM_TOTAL, UCD_MEM_FREE, '1.3.6.1.4.1.2021.4.14.0', '1.3.6.1.4.1.2021.4.15.0'];
 
 /**
@@ -132,6 +134,30 @@ function discover_device(int $id): int
     }
     foreach (snmp_column($s, '1.3.6.1.4.1.2021.13.16.3.1.2') as $i => $name) {
         $add('sensor', "1.3.6.1.4.1.2021.13.16.3.1.3.$i", $name, 'rpm');
+    }
+
+    // SMART disk table (SMART_TABLE): one cell per value the disk reports. A disk in standby at
+    // discovery time only has name and health; rediscovering later adds its value metrics.
+    $dn = snmp_column($s, SMART_TABLE . '.2');
+    if ($dn) {
+        $cols = [ // column => kind, label suffix, unit, warn, crit
+            4  => ['sensor', 'temperature', '°C', 50, 60],
+            6  => ['sensor', 'reallocated', 'sectors', 1, 50],
+            7  => ['sensor', 'pending', 'sectors', 1, 10],
+            8  => ['sensor', 'uncorrectable', 'sectors', 1, 10],
+            9  => ['sensor', 'CRC errors', 'errors', null, null],
+            10 => ['supply', 'life left', '%', 20, 10],
+            5  => ['custom', 'power-on', 'h', null, null],
+            11 => ['custom', 'SMART level', null, 1, 2],
+        ];
+        foreach ($cols as $c => [$kind, $what, $unit, $warn, $crit]) {
+            $vals = snmp_column($s, SMART_TABLE . ".$c");
+            foreach ($dn as $i => $name) {
+                if (isset($vals[$i])) {
+                    $add($kind, SMART_TABLE . ".$c.$i", "$name $what", $unit, 'gauge', 1, $warn, $crit);
+                }
+            }
+        }
     }
 
     // ENTITY-SENSOR-MIB
